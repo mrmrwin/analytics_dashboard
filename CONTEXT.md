@@ -1,8 +1,37 @@
 # CONTEXT.md — полное состояние проекта rate-bot (handoff для другой ветки)
 
-Актуально на: **10.12.2026**. Проект: `/Users/maratkoposov/Documents/rate-bot`.
+Актуально на: **16.12.2026**. Проект: `/Users/maratkoposov/Documents/rate-bot`.
 Документ самодостаточен: по нему можно продолжать разработку без истории чата.
 Краткая версия для агента ZCode — в скилле `~/.zcodium/skills/rate-analytics/SKILL.md`.
+
+---
+
+## 0. ВЕБ-ВЕРСИЯ для Битрикс24 (актуально с 16.12.2026)
+
+**Telegram-слой удалён** (bot/ стёрт, aiogram убран из requirements; история —
+в git-репозитории github.com/mrmrwin/analytics_dashboard, приватный).
+Вместо него — веб-приложение для коробочного Битрикс24:
+
+- `web/` — FastAPI: `app.py` (lifespan, whitelist-доступ, планировщик
+  аномалий), `services.py` (вся оркестрация ядра, перенесена из bot/bot.py
+  один-в-один по логике), `jobs.py` (фоновые задачи + SSE-прогресс),
+  `routes_api.py` (JSON API), `routes_ui.py` + `templates/` + `static/`
+  (7 страниц UI), `b24.py` (whitelist пользователей портала, алерты
+  через im.notify входящего webhooka).
+- Запуск: `python -m web` (HOST/PORT, по умолчанию 0.0.0.0:8050).
+  Деплой на Linux без Docker: `deploy/ratebot-web.service` + `deploy/DEPLOY.md`.
+- Ядро `core/` НЕ изменилось — все разделы ниже про ядро, источники,
+  ATI-API и семантику данных остаются в силе.
+- Переменные окружения: `TG_BOT_TOKEN/TG_PROXY/TG_ALLOWED_USERS` удалены;
+  добавлены `B24_ALLOWED_USERS` (whitelist портал, пусто = интранет-open),
+  `B24_WEBHOOK_URL`, `B24_ALERT_CHAT_ID` (алерты аномалий), `HOST`, `PORT`.
+  `LLM_*` не используется веб-версией (явные формы вместо разбора свободного
+  текста), core/llm.py сохранён.
+- Тесты: `tests/` (ядро, 142) + `tests_web/` (веб-API, 34; mock ядра,
+  офлайн-гео, временная БД) — всё без сети: `.venv/bin/python -m pytest tests/ tests_web/ -q`.
+- Разделы ниже, где упоминаются «бот», команды `/rate`, `/ati`, Telegram —
+  читать как историю/архив: логика перенесена в web/services.py, команды
+  стали страницами UI (см. README, «Страницы веб-интерфейса»).
 
 ---
 

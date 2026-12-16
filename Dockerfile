@@ -14,6 +14,9 @@ RUN useradd --create-home botuser && mkdir -p /app/data && chown -R botuser /app
 USER botuser
 
 VOLUME ["/app/data"]
-ENV DB_PATH=/app/data/ratebot.sqlite3
+ENV DB_PATH=/app/data/ratebot.sqlite3 \
+    HOST=0.0.0.0 \
+    PORT=8050
+EXPOSE 8050
 
-CMD ["python", "bot/bot.py"]
+CMD ["python", "-m", "web"]
