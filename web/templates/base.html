@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Эталонные ставки{% endblock %} — rate-bot</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-page="{{ active_page }}">
+{% set uq = ('?user_id=' ~ user_id) if user_id else '' %}
+<header>
+  <div class="brand">📊 Эталонные ставки руб/км</div>
+  <nav>
+    <a href="/{{ uq }}" class="{{ 'active' if active_page == 'index.html' else '' }}">Расчёт</a>
+    <a href="/files{{ uq }}" class="{{ 'active' if active_page == 'files.html' else '' }}">Файлы</a>
+    <a href="/report{{ uq }}" class="{{ 'active' if active_page == 'report.html' else '' }}">Отчёт</a>
+    <a href="/anomalies{{ uq }}" class="{{ 'active' if active_page == 'anomalies.html' else '' }}">Аномалии</a>
+    <a href="/calibration{{ uq }}" class="{{ 'active' if active_page == 'calibration.html' else '' }}">Калибровка</a>
+    <a href="/sources{{ uq }}" class="{{ 'active' if active_page == 'sources.html' else '' }}">Источники</a>
+    <a href="/routes{{ uq }}" class="{{ 'active' if active_page == 'routes.html' else '' }}">Направления</a>
+  </nav>
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+<footer>Фура 20т, тент, с НДС — эталонные ставки по направлениям (ATI.SU + 1С)</footer>
+<script>window.B24_USER_ID = {{ user_id | tojson }};</script>
+<script src="/static/app.js"></script>
+{% block script %}{% endblock %}
+</body>
+</html>

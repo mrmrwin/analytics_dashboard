@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}Файлы{% endblock %}
+{% block content %}
+<p class="hint" style="margin:0 0 12px">Загрузите данные — ядро само определит формат:
+  книга 1С (Заказы/АРМ/Заливка), недельный отчёт «Отклонение_от_Эталонов»,
+  экспорт ставок АТИ или универсальная выгрузка отгрузок.</p>
+
+<div class="cards3">
+  <div class="card">
+    <h2>📥 Данные 1С / отчёты</h2>
+    <p class="hint">Выгрузка отгрузок, книга 1С, недельный отчёт, экспорт АТИ.
+      Для универсальной выгрузки спросит «с НДС?».</p>
+    <input type="file" id="data-file" accept=".xlsx,.xlsm,.csv,.txt">
+    <p><button id="data-upload">Разобрать файл</button></p>
+    <div id="vat-area"></div>
+    <div id="data-result"></div>
+  </div>
+
+  <div class="card">
+    <h2>🌐 Ставки АТИ (файл)</h2>
+    <p class="hint">Таблица «Откуда | Куда | Ставка» или недельный отчёт —
+      ставки из комментариев. Записываются как РУЧНЫЕ (приоритетнее авто).</p>
+    <input type="file" id="ati-file" accept=".xlsx,.xlsm,.csv,.txt">
+    <p><button id="ati-upload">Записать ставки</button></p>
+    <div id="ati-result"></div>
+  </div>
+
+  <div class="card">
+    <h2>🗺 Список маршрутов</h2>
+    <p class="hint">Колонки «Откуда | Куда» или строки «Киров – Ярославль» —
+      пакетный расчёт по каждому, ответ XLSX.</p>
+    <input type="file" id="batch-file" accept=".xlsx,.xlsm,.csv,.txt">
+    <p><button id="batch-upload">Посчитать все</button></p>
+    <div class="progress" id="batch-progress"></div>
+    <div id="batch-result"></div>
+  </div>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+(function () {
+  /* ---- карточка 1: данные 1С / отчёты ---- */
+  const dataBtn = document.getElementById("data-upload");
+  const dataBox = document.getElementById("data-result");
+  const vatArea = document.getElementById("vat-area");
+
+  dataBtn.addEventListener("click", async () => {
+    const f = document.getElementById("data-file").files[0];
+    if (!f) { showError(dataBox, new Error("Выберите файл")); return; }
+    dataBox.innerHTML = ""; vatArea.innerHTML = "";
+    setBusy(dataBtn, true, "⏳ Разбираю…");
+    try {
+      const res = await uploadFile("/api/upload", f);
+      if (res.type === "vat_required") {
+        vatArea.innerHTML =
+          '<div class="vat-box"><p>Файл «' + esc(res.filename) + '» (' + res.size_kb + ' КБ) — ' +
+          'суммы в выгрузке <b>с НДС или без НДС</b>?</p>' +
+          '<label><input type="radio" name="vat" value="in" checked> С НДС</label>' +
+          '<label><input type="radio" name="vat" value="out"> Без НДС</label>' +
+          '<p><button id="vat-confirm">Принять</button></p>' +
+          '<div id="vat-result"></div></div>';
+        document.getElementById("vat-confirm").addEventListener("click", async (ev) => {
+          const btn = ev.target;
+          const vat = document.querySelector('input[name="vat"]:checked').value === "in";
+          setBusy(btn, true, "⏳ Парсю…");
+          try {
+            const r = await postJson("/api/upload/confirm", { token: res.token, vat_included: vat });
+            vatArea.innerHTML = "";
+            showText(dataBox, r.text);
+          } catch (e) { setBusy(btn, false); showError(vatArea, e); }
+        });
+      } else {
+        showText(dataBox, res.text);
+      }
+    } catch (e) { showError(dataBox, e); }
+    setBusy(dataBtn, false);
+  });
+
+  /* ---- карточка 2: ставки АТИ из файла ---- */
+  const atiBtn = document.getElementById("ati-upload");
+  const atiBox = document.getElementById("ati-result");
+  atiBtn.addEventListener("click", async () => {
+    const f = document.getElementById("ati-file").files[0];
+    if (!f) { showError(atiBox, new Error("Выберите файл")); return; }
+    atiBox.innerHTML = "";
+    setBusy(atiBtn, true, "⏳ Записываю…");
+    try {
+      const res = await uploadFile("/api/upload/ati", f);
+      showText(atiBox, res.text);
+    } catch (e) { showError(atiBox, e); }
+    setBusy(atiBtn, false);
+  });
+
+  /* ---- карточка 3: пакетный расчёт ---- */
+  const batchBtn = document.getElementById("batch-upload");
+  const batchProg = document.getElementById("batch-progress");
+  const batchBox = document.getElementById("batch-result");
+  batchBtn.addEventListener("click", async () => {
+    const f = document.getElementById("batch-file").files[0];
+    if (!f) { showError(batchBox, new Error("Выберите файл")); return; }
+    batchBox.innerHTML = "";
+    batchProg.textContent = "📥 Читаю направления…";
+    setBusy(batchBtn, true, "⏳ Считаю…");
+    try {
+      const { job_id } = await (async () => {
+        const fd = new FormData(); fd.append("file", f);
+        const r = await fetch(withUser("/api/batch"), { method: "POST", body: fd });
+        if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.detail || r.statusText); }
+        return r.json();
+      })();
+      runJob(job_id, {
+        onStage: (t) => { batchProg.textContent = "⏳ " + t; },
+        onDone: (res) => {
+          batchProg.textContent = "";
+          batchBox.innerHTML =
+            '<div class="success">' + esc(res.summary_text) + "</div>" +
+            '<p><a class="btn" id="batch-dl" href="#">⬇ Скачать XLSX</a></p>';
+          document.getElementById("batch-dl").addEventListener("click", async (ev) => {
+            ev.preventDefault();
+            try { await downloadFile("/api/jobs/" + job_id + "/files/xlsx", "Расчёт_направлений.xlsx"); }
+            catch (e) { showError(batchBox, e); }
+          });
+        },
+        onError: (e) => { batchProg.textContent = ""; showError(batchBox, e); },
+      });
+    } catch (e) { batchProg.textContent = ""; showError(batchBox, e); }
+    setBusy(batchBtn, false);
+  });
+})();
+</script>
+{% endblock %}

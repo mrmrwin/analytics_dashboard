@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Аномалии{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Аномалии: заказы vs эталоны</h2>
+  <p class="hint">Сверка фактических ставок заказов (из свежих выгрузок 1С) с
+    эталонами АРМ/заливки. Инкрементальная проверка двигает водяную метку —
+    повторный запуск проверяет только новые загрузки. Порог: ±15% (ANOMALY_THRESHOLD).</p>
+  <p>
+    <button id="anomaly-incr">Проверить свежие загрузки</button>
+    <button id="anomaly-full" class="secondary">Полная проверка всех заказов</button>
+  </p>
+  <div class="progress" id="anomaly-progress"></div>
+</div>
+<div id="anomaly-result"></div>
+{% endblock %}
+{% block script %}
+<script>
+(function () {
+  const prog = document.getElementById("anomaly-progress");
+  const box = document.getElementById("anomaly-result");
+
+  async function run(full, btn) {
+    box.innerHTML = "";
+    prog.textContent = "⏳ Проверяю заказы против эталонов…";
+    setBusy(btn, true, "⏳ Проверяю…");
+    try {
+      const res = await postJson("/api/anomalies", { full: full });
+      prog.textContent = "";
+      render(res);
+    } catch (e) { prog.textContent = ""; showError(box, e); }
+    setBusy(btn, false);
+  }
+
+  document.getElementById("anomaly-incr").addEventListener("click", (ev) => run(false, ev.target));
+  document.getElementById("anomaly-full").addEventListener("click", (ev) => run(true, ev.target));
+
+  function render(res) {
+    let html = '<div class="card"><h2>Результат</h2>';
+    html += '<p>' + (res.count
+      ? '<span class="badge err">' + res.count + ' аномалий</span>'
+      : '<span class="badge ok">аномалий нет</span>') +
+      (res.full ? " — проверены ВСЕ загруженные заказы" : " — проверено свежих загрузок: " + res.checked) + "</p>";
+    if (res.items && res.items.length) {
+      html += "<table><thead><tr><th>Дата</th><th>Заказ</th><th>Маршрут</th>" +
+        "<th class=\"num\">Факт</th><th class=\"num\">Эталон</th><th class=\"num\">Откл.</th><th>Источник эталона</th></tr></thead><tbody>";
+      for (const a of res.items) {
+        html += "<tr><td>" + esc(a.date) + "</td><td>" + esc(a.order_number || "—") + "</td>" +
+          "<td>" + esc(a.route) + "</td><td class=\"num\">" + fmtNum(a.actual_rub_km) + "</td>" +
+          "<td class=\"num\">" + fmtNum(a.etalon_rub_km) + "</td>" +
+          "<td class=\"num warn\"><b>" + fmtPct(a.deviation_pct) + "</b></td>" +
+          "<td>" + esc(a.etalon_source || "—") + "</td></tr>";
+      }
+      html += "</tbody></table>";
+    }
+    html += "</div>";
+    html += '<div class="card"><h2>Текстовая сводка</h2><pre class="result-text">' + esc(res.text) + "</pre></div>";
+    box.innerHTML = html;
+  }
+})();
+</script>
+{% endblock %}

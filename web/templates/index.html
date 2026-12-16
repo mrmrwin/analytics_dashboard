@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Расчёт направления{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Расчёт эталонной ставки по направлению</h2>
+  <p class="hint">Формат: «Откуда – Куда» — города или области
+    (<code>Кировская область – Ярославская область</code>, <code>Киров – Ярославль</code>).</p>
+  <form class="row" id="analyze-form">
+    <label style="flex:1;min-width:320px">Направление
+      <input type="text" id="direction" placeholder="Киров – Ярославль" required>
+    </label>
+    <label>Ставка 1С, руб/км (необязательно)
+      <input type="number" id="set-rate" step="0.1" min="0" placeholder="из сохранённых, если пусто">
+    </label>
+    <button type="submit" id="analyze-btn">Рассчитать</button>
+  </form>
+  <div class="progress" id="progress"></div>
+</div>
+<div id="result"></div>
+{% endblock %}
+{% block script %}
+<script>
+(function () {
+  const form = document.getElementById("analyze-form");
+  const box = document.getElementById("result");
+  const prog = document.getElementById("progress");
+
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const dir = document.getElementById("direction").value.trim();
+    if (!dir) return;
+    const rateRaw = document.getElementById("set-rate").value.trim();
+    box.innerHTML = "";
+    prog.textContent = "⏳ Запускаю расчёт…";
+    setBusy(document.getElementById("analyze-btn"), true, "⏳ Считаю…");
+    try {
+      const { job_id } = await postJson("/api/analyze", {
+        direction: dir,
+        set_rate: rateRaw ? parseFloat(rateRaw.replace(",", ".")) : null,
+      });
+      runJob(job_id, {
+        onStage: (t) => { prog.textContent = "⏳ " + t; },
+        onDone: (res) => { prog.textContent = ""; setBusy(document.getElementById("analyze-btn"), false); renderResult(box, res); },
+        onError: (e) => { prog.textContent = ""; setBusy(document.getElementById("analyze-btn"), false); showError(box, e); },
+      });
+    } catch (e) {
+      prog.textContent = "";
+      setBusy(document.getElementById("analyze-btn"), false);
+      showError(box, e);
+    }
+  });
+
+  function renderResult(box, res) {
+    if (res.kind === "clarify") {
+      let html = '<div class="card"><h2>🤔 Уточните направление</h2><p class="hint">' + esc(res.hint) + "</p>";
+      for (const p of res.points) {
+        html += "<p><b>" + esc(p.query) + "</b>:</p><ul>";
+        for (const c of p.candidates) {
+          html += "<li>" + esc(c.name) + (c.sub ? " — " + esc(c.sub) : "") + "</li>";
+        }
+        html += "</ul>";
+      }
+      box.innerHTML = html + "</div>";
+      return;
+    }
+    let html = '<div class="card"><h2>' + esc(res.direction) + "</h2>";
+    html += "<table><thead><tr>";
+    for (const h of res.headers) html += "<th>" + esc(h) + "</th>";
+    html += "</tr></thead><tbody><tr>";
+    res.row.forEach((cell, i) => {
+      const cls = i >= 4 ? ' class="num"' : "";
+      const strong = i === 5 ? "<b>" + esc(cell) + "</b>" : esc(cell);
+      html += "<td" + cls + ">" + strong + "</td>";
+    });
+    html += "</tr></tbody></table>";
+    if (res.warnings && res.warnings.length) {
+      html += '<p class="warn">⚠ ' + res.warnings.map(esc).join("<br>⚠ ") + "</p>";
+    }
+    html += "</div>";
+    html += '<div class="card"><h2>Детали</h2><pre class="result-text">' + esc(res.text) + "</pre></div>";
+    box.innerHTML = html;
+  }
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Направления{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Сохранённые направления</h2>
+  <p class="hint">Направления запоминаются автоматически при расчёте; здесь —
+    список и установленные ставки 1С.</p>
+  <div id="routes" class="progress">Загружаю…</div>
+</div>
+
+<div class="cards3">
+  <div class="card">
+    <h2>Установленная ставка 1С</h2>
+    <p class="hint">Ставка в 1С для направления (аналог /setrate).</p>
+    <form id="setrate-form">
+      <label>Откуда <input type="text" id="sr-from" placeholder="Киров" required></label>
+      <label style="margin-top:8px">Куда <input type="text" id="sr-to" placeholder="Ярославль" required></label>
+      <label style="margin-top:8px">Ставка, руб/км <input type="number" id="sr-rate" step="0.1" min="0" required></label>
+      <p><button type="submit">Сохранить ставку</button></p>
+    </form>
+    <div id="setrate-result"></div>
+  </div>
+
+  <div class="card">
+    <h2>Ручные ставки АТИ</h2>
+    <p class="hint">Формат: <code>Киров – Ярославль 96.5 97.1 [комментарий]</code> —
+      ставка область-область и город-город с сайта ATI.SU. Ручные ставки
+      приоритетнее автоматически извлечённых из отчётов.</p>
+    <form id="ati-form">
+      <label>Направление и ставки
+        <input type="text" id="ati-text" placeholder="Киров – Ярославль 96.5 97.1" required style="min-width:280px">
+      </label>
+      <p><button type="submit">Записать ставки</button></p>
+    </form>
+    <div id="ati-result"></div>
+  </div>
+
+  <div class="card">
+    <h2>Подсказка</h2>
+    <p class="hint">Полный расчёт направления — на вкладке «Расчёт».
+      Пакетный расчёт файла направлений — на вкладке «Файлы».</p>
+  </div>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+(function () {
+  const box = document.getElementById("routes");
+
+  function loadRoutes() {
+    return api("/api/routes").then((rows) => {
+      if (!rows.length) {
+        box.innerHTML = '<p class="hint">Сохранённых направлений нет. Задайте ставку формой справа или выполните расчёт на вкладке «Расчёт».</p>';
+        return;
+      }
+      let html = "<table><thead><tr><th>Направление</th><th class=\"num\">Ставка 1С, руб/км</th></tr></thead><tbody>";
+      for (const r of rows) {
+        html += "<tr><td>" + esc(r.from_text) + " – " + esc(r.to_text) + "</td><td class=\"num\">" +
+          (r.set_rate != null ? Number(r.set_rate).toFixed(0) : "—") + "</td></tr>";
+      }
+      html += "</tbody></table>";
+      box.innerHTML = html;
+    }).catch((e) => showError(box, e));
+  }
+  loadRoutes();
+
+  document.getElementById("setrate-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const out = document.getElementById("setrate-result");
+    out.innerHTML = "";
+    const btn = ev.target.querySelector("button");
+    setBusy(btn, true, "⏳ Сохраняю…");
+    try {
+      const res = await postJson("/api/setrate", {
+        from_text: document.getElementById("sr-from").value.trim(),
+        to_text: document.getElementById("sr-to").value.trim(),
+        rate: parseFloat(document.getElementById("sr-rate").value.replace(",", ".")),
+      });
+      out.innerHTML = '<div class="success">' + esc(res.text) + "</div>";
+      loadRoutes();
+    } catch (e) { showError(out, e); }
+    setBusy(btn, false);
+  });
+
+  document.getElementById("ati-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const out = document.getElementById("ati-result");
+    out.innerHTML = "";
+    const btn = ev.target.querySelector("button");
+    setBusy(btn, true, "⏳ Записываю…");
+    try {
+      const res = await postJson("/api/ati", { text: document.getElementById("ati-text").value.trim() });
+      out.innerHTML = '<div class="success">' + esc(res.text) + "</div>";
+    } catch (e) { showError(out, e); }
+    setBusy(btn, false);
+  });
+})();
+</script>
+{% endblock %}

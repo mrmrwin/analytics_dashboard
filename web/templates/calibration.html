@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Калибровка{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>🎯 Калибровка на решениях аналитика</h2>
+  <p class="hint">Правила изменения эталонов, выведенные из ваших решений в
+    недельных отчётах (колонка «Новый эталон при согласовании»). Рекомендации
+    по направлениям уже учитывают эти правила.</p>
+</div>
+<div id="calib" class="progress">Загружаю…</div>
+{% endblock %}
+{% block script %}
+<script>
+(function () {
+  const box = document.getElementById("calib");
+  api("/api/calibration").then((res) => {
+    if (res.empty) { showText(box, res.text); return; }
+    const st = res.stats, ru = res.rules, mt = res.match;
+    let html = '<div class="card"><div class="grid2">';
+    html += statCard(st.total, "примеров (маршруты из отчётов)");
+    html += statCard(st.changed, "изменено эталонов");
+    html += statCard(st.ups, "повышено");
+    html += statCard(st.downs, "снижено");
+    html += statCard(st.kept, "сохранено");
+    if (mt.match_pct != null) html += statCard(mt.match_pct + "%", "совпадение правил с решениями");
+    html += "</div>";
+    if (st.kept_max_abs_dev != null) {
+      html += '<p class="hint">Макс. отклонение среди СОХРАНЁнных: ' +
+        st.kept_max_abs_dev.toFixed(0) + "% — эталон держится даже при больших отклонениях</p>";
+    }
+    html += "</div>";
+
+    html += '<div class="card"><h2>Выведенные пороги</h2><ul>' +
+      "<li>повышения ≥ <b>+" + ru.up_min_dev.toFixed(0) + "%</b></li>" +
+      "<li>снижения ≤ <b>−" + ru.down_min_dev.toFixed(0) + "%</b> с подтверждением АТИ</li>" +
+      "<li>снижение консервативное — ~" + Math.round(ru.down_move_fraction * 100) + "% разрыва к факту («с запасом»)</li>" +
+      "</ul>";
+    if (mt.match_pct != null) {
+      html += '<p class="hint">Совпало: ' + (mt.tp + mt.tn) + ", ложных: " + mt.fp + ", пропущено: " + mt.fn + "</p>";
+    }
+    html += "</div>";
+
+    if (mt.mismatches && mt.mismatches.length) {
+      html += '<div class="card"><h2>Расхождения</h2><p class="hint">Решение вне чисел (АТИ-контекст, «с запасом», боковик):</p>';
+      html += "<table><thead><tr><th>Маршрут</th><th class=\"num\">Откл.</th><th class=\"num\">Поездок</th><th class=\"num\">Правило</th><th class=\"num\">Решение</th><th>Комментарий</th></tr></thead><tbody>";
+      for (const m of mt.mismatches) {
+        html += "<tr><td>" + esc(m.route) + "</td><td class=\"num\">" + fmtPct(m.deviation_pct) + "</td>" +
+          "<td class=\"num\">" + m.trips + "</td>" +
+          "<td class=\"num\">" + (m.pred != null ? m.pred.toFixed(0) : "сохранить") + "</td>" +
+          "<td class=\"num\">" + (m.actual != null ? m.actual.toFixed(0) : "сохранить") + "</td>" +
+          "<td>" + esc(m.comment || "—") + "</td></tr>";
+      }
+      html += "</tbody></table></div>";
+    }
+
+    html += '<div class="card"><h2>Текстовая сводка</h2><pre class="result-text">' + esc(res.text) + "</pre></div>";
+    box.innerHTML = html;
+  }).catch((e) => showError(box, e));
+
+  function statCard(value, label) {
+    return '<div><div class="stat">' + esc(value) + '</div><div class="stat-label">' + esc(label) + "</div></div>";
+  }
+})();
+</script>
+{% endblock %}

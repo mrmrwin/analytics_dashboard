@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Источники{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Источники данных</h2>
+  <p class="hint">Статус лицензии ATI, загруженных выгрузок 1С, недельных
+    отчётов, ручных ставок АТИ и дорожных коэффициентов.</p>
+</div>
+<div id="src" class="progress">Загружаю…</div>
+{% endblock %}
+{% block script %}
+<script>
+(function () {
+  const box = document.getElementById("src");
+  api("/api/sources").then((res) => {
+    let html = '<div class="card"><h2>ATI «API Средних ставок»</h2>';
+    if (res.license.licensed) {
+      html += '<p><span class="badge ok">лицензия активна</span></p>';
+      if (res.license.monthly_limit != null) {
+        html += '<p class="hint">лимит: ' + esc(res.license.monthly_limit) +
+          ", использовано: " + esc(res.license.current_period_usage) +
+          ", остаток: " + esc(res.license.remaining_requests) + "</p>";
+      }
+    } else {
+      html += '<p><span class="badge err">лицензия НЕ подключена</span></p>' +
+        '<p class="hint">Колонки ATI берутся из ручного ввода и файлов. ' +
+        "Подключение: billing.ati.su, опция 569 (API Средних ставок).</p>";
+    }
+    html += "</div>";
+
+    html += '<div class="card"><div class="grid2">';
+    html += '<div><div class="stat">' + res.manual_count + '</div><div class="stat-label">ручных ставок АТИ</div></div>';
+    html += '<div><div class="stat">' + (res.reports || []).length + '</div><div class="stat-label">недельных отчётов</div></div>';
+    html += '<div><div class="stat">' + (res.datasets || []).length + '</div><div class="stat-label">выгрузок 1С</div></div>';
+    html += '<div><div class="stat">' + res.total_shipments + '</div><div class="stat-label">строк отгрузок всего</div></div>';
+    html += "</div></div>";
+
+    html += '<div class="card"><h2>Текстовая сводка</h2><pre class="result-text">' + esc(res.text) + "</pre></div>";
+    box.innerHTML = html;
+  }).catch((e) => showError(box, e));
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Отчёт{% endblock %}
+{% block content %}
+<div class="card">
+  <h2>Финальный черновик недельного отчёта (XLSX)</h2>
+  <p class="hint">Листы: «Форма_1» — маршруты с заказами за период (факт, эталон,
+    отклонение, автокомментарий по калибровке, предложение нового эталона);
+    «Аналитика» — маршруты АРМ с рекомендациями; «Заливка» — формат загрузки
+    эталонов в 1С (руб/км без НДС + с НДС).</p>
+  <p><button id="excel-btn">Собрать отчёт</button></p>
+  <div id="excel-result"></div>
+</div>
+
+<div class="card">
+  <h2>Последний недельный отчёт</h2>
+  <p class="hint">Сводка по файлу «Отклонение_от_Эталонов...xlsx» (вкладка «Файлы»).</p>
+  <div id="report-latest" class="progress">Загружаю…</div>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+(function () {
+  const box = document.getElementById("excel-result");
+  document.getElementById("excel-btn").addEventListener("click", async (ev) => {
+    setBusy(ev.target, true, "⏳ Собираю…");
+    try {
+      await downloadFile("/api/report.xlsx", "Отклонение_от_Эталонов_черновик.xlsx");
+      box.innerHTML = '<div class="success">Отчёт собран и скачан.</div>';
+    } catch (e) { showError(box, e); }
+    setBusy(ev.target, false);
+  });
+
+  const latest = document.getElementById("report-latest");
+  api("/api/report/latest").then((res) => {
+    if (res.empty) { showText(latest, res.text); return; }
+    let html = "<pre class=\"result-text\">" + esc(res.text) + "</pre>";
+    if (res.top && res.top.length) {
+      html += "<table><thead><tr><th>Маршрут</th><th class=\"num\">Откл.</th><th class=\"num\">Факт</th><th class=\"num\">Эталон</th></tr></thead><tbody>";
+      for (const r of res.top) {
+        html += "<tr><td>" + esc(r.from_city) + " → " + esc(r.to_city) + "</td><td class=\"num\">" +
+          fmtPct(r.deviation_pct) + "</td><td class=\"num\">" + fmtNum(r.actual) + "</td><td class=\"num\">" +
+          fmtNum(r.etalon, 0) + "</td></tr>";
+      }
+      html += "</tbody></table>";
+    }
+    latest.innerHTML = html;
+  }).catch((e) => showError(latest, e));
+})();
+</script>
+{% endblock %}
